@@ -27,3 +27,6 @@ test-report.txt
 .vscode/
 *.swp
 .DS_Store
+
+# черновики
+scripts/lol.py
