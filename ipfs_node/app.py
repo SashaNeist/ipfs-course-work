@@ -40,6 +40,8 @@ def cid(data: bytes) -> str:
 
 def split_chunks(data: bytes, size: int = CHUNK_SIZE) -> list[bytes]:
     """Порезать файл на чанки; пустой файл даёт один пустой чанк."""
+    if size <= 0:
+        raise ValueError("размер чанка должен быть положительным")
     return [data[i : i + size] for i in range(0, len(data), size)] or [b""]
 
 
