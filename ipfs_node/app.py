@@ -174,6 +174,7 @@ async def remember(registry: list[dict]) -> None:
             continue
         if await save_peer(url, str(item.get("node_id", "peer"))):
             asyncio.create_task(backfill(url))
+            asyncio.create_task(announce(url))
 
 
 async def announce(peer_url: str, request_backfill: bool = False) -> None:
@@ -192,6 +193,9 @@ async def discovery() -> None:
         await announce(url, request_backfill=True)
     while True:
         await asyncio.sleep(DISCOVERY_INTERVAL)
+        # Повторная регистрация: bootstrap-пир мог подняться позже нас.
+        for url in BOOTSTRAP:
+            await announce(url)
         for peer in await list_peers():
             response = await peer_call("GET", f"{peer['url']}/health")
             await (await db()).execute(

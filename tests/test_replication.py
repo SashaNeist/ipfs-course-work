@@ -24,6 +24,7 @@ def compose(*args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
         **os.environ,
         "NODE1_PORT": str(PORTS["node1"]),
         "NODE2_PORT": str(PORTS["node2"]),
+        "PG_PORT": "18033",
     }
     return subprocess.run(
         ["docker", "compose", "-p", PROJECT, *args],
