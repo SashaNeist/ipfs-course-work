@@ -73,6 +73,8 @@ curl.exe -s -X POST "http://localhost:8080/upload/generate?kind=audio&duration=2
 
 ## Тесты
 
+Полный справочник консольных команд — [tests/README.md](tests/README.md).
+
 Окружение для тестов (один раз):
 
 ```powershell
