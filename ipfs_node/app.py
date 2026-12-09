@@ -20,6 +20,8 @@ ADVERTISE_URL = os.getenv("ADVERTISE_URL", "http://127.0.0.1:8000").rstrip("/")
 DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://ipfs:ipfs@localhost:5432/ipfs")
 PEER_TIMEOUT = float(os.getenv("PEER_TIMEOUT", "5"))
 DISCOVERY_INTERVAL = float(os.getenv("DISCOVERY_INTERVAL", "10"))
+#: 0 — отдавать новому пиру все манифесты, иначе только первые N.
+BACKFILL_LIMIT = max(0, int(os.getenv("BACKFILL_LIMIT", "0")))
 BOOTSTRAP = [url.strip().rstrip("/") for url in os.getenv("IPFS_PEER", "").split(",") if url.strip()]
 
 SCHEMA = """
@@ -160,7 +162,12 @@ async def push_everywhere(document_cid: str, document: dict) -> list[str]:
 
 async def backfill(peer_url: str) -> None:
     """Догнать нового пира всеми нашими манифестами."""
-    rows = await (await db()).fetch("SELECT cid, document FROM manifests LIMIT 100")
+    if BACKFILL_LIMIT:
+        rows = await (await db()).fetch(
+            "SELECT cid, document FROM manifests ORDER BY cid LIMIT $1", BACKFILL_LIMIT
+        )
+    else:
+        rows = await (await db()).fetch("SELECT cid, document FROM manifests ORDER BY cid")
     for row in rows:
         document = json.loads(row["document"]) if isinstance(row["document"], str) else row["document"]
         await push_to_peer(peer_url, row["cid"], document)

@@ -61,6 +61,15 @@ py -3.12 -m venv .venv
 PostgreSQL, volume `pgdata`, у каждой ноды своя база (`ipfs_node1`, `ipfs_node2`).
 `docker compose down` данные сохраняет, `docker compose down -v` удаляет.
 
+## Настройки
+
+| Переменная | По умолчанию | Смысл |
+|---|---|---|
+| `CHUNK_SIZE` | 262144 | размер чанка |
+| `BACKFILL_LIMIT` | 0 | сколько манифестов отдавать новому пиру (0 — все) |
+| `DISCOVERY_INTERVAL` | 10 | период опроса сети, с |
+| `PEER_TIMEOUT` | 5 | таймаут запроса к пиру, с |
+
 ## Структура
 
 ```
