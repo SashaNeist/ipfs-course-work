@@ -1,4 +1,4 @@
-# Мини-IPFS: три узла + PostgreSQL + uploader.
+﻿# Мини-IPFS: три узла + PostgreSQL + uploader.
 #
 # Запуск:            docker compose up --build -d
 # Логи:              docker compose logs -f ipfs-node-1
@@ -60,13 +60,13 @@ services:
 
   # Необязательный веб-клиент для просмотра базы.
   # Запуск: docker compose --profile tools up -d pgadmin
-  # Адрес:  http://localhost:5050  (admin@local / admin)
+  # Адрес:  http://localhost:5050  (admin@example.com / admin)
   pgadmin:
     image: dpage/pgadmin4:latest
     profiles: ["tools"]
     restart: unless-stopped
     environment:
-      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_EMAIL:-admin@local}
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_EMAIL:-admin@example.com}
       PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_PASSWORD:-admin}
       PGADMIN_CONFIG_SERVER_MODE: "False"
     ports:

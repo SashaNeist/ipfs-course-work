@@ -1,4 +1,4 @@
-# Работа с базой данных
+﻿# Работа с базой данных
 
 Один контейнер PostgreSQL, но **отдельная база на каждый узел**: `ipfs_node1` и
 `ipfs_node2`. Это сделано специально: если бы обе ноды смотрели в одну базу,
@@ -49,7 +49,7 @@ docker compose exec -T postgres psql -U ipfs -d ipfs_node1 -c "SELECT node_id, u
 docker compose --profile tools up -d pgadmin
 ```
 
-Открыть <http://localhost:5050>, войти `admin@local` / `admin` (меняются в `.env`:
+Открыть <http://localhost:5050>, войти `admin@example.com` / `admin` (меняются в `.env`:
 `PGADMIN_EMAIL`, `PGADMIN_PASSWORD`).
 
 Добавить сервер: **Add New Server** →

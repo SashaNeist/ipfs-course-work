@@ -1,4 +1,4 @@
-# Консольные команды проекта
+﻿# Консольные команды проекта
 
 Краткий справочник: запуск, проверки, тесты, демонстрация, база, git.
 Все команды выполняются из корня проекта:
@@ -157,7 +157,7 @@ git push
 
 ```powershell
 docker compose --profile tools up -d pgadmin
-# http://localhost:5050 — admin@local / admin
+# http://localhost:5050 — admin@example.com / admin
 ```
 
 В pgAdmin: Add New Server → Host `postgres`, Port `5432`, Maintenance DB `ipfs`,
