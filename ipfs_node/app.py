@@ -6,6 +6,7 @@ import asyncio
 import hashlib
 import json
 import os
+import urllib.parse
 from contextlib import asynccontextmanager
 from tempfile import SpooledTemporaryFile
 
@@ -45,13 +46,20 @@ def split_chunks(data: bytes, size: int = CHUNK_SIZE) -> list[bytes]:
     return [data[i : i + size] for i in range(0, len(data), size)] or [b""]
 
 
-def manifest_bytes(chunks: list[str]) -> bytes:
+def manifest_bytes(document: dict) -> bytes:
     """Канонический JSON манифеста (без пробелов, ключи отсортированы)."""
-    return json.dumps({"chunks": chunks}, separators=(",", ":"), sort_keys=True).encode()
+    return json.dumps(document, separators=(",", ":"), sort_keys=True).encode()
 
 
-def manifest_cid(chunks: list[str]) -> str:
-    return cid(manifest_bytes(chunks))
+def manifest_cid(document: dict) -> str:
+    return cid(manifest_bytes(document))
+
+
+def content_disposition(name: str) -> str:
+    """Имя файла для скачивания, в том числе с кириллицей."""
+    encoded = urllib.parse.quote(name)
+    ascii_name = name.encode("ascii", "ignore").decode() or "file"
+    return f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{encoded}"
 
 
 # --- база данных -----------------------------------------------------------
@@ -134,7 +142,7 @@ async def fetch_manifest(document_cid: str) -> dict | None:
         response = await peer_call("GET", f"{peer['url']}/manifests/{document_cid}")
         if response and response.status_code == 200:
             document = response.json()
-            if manifest_cid(document.get("chunks", [])) == document_cid:
+            if manifest_cid(document) == document_cid:
                 await save_manifest(document_cid, document)
                 return document
     return None
@@ -246,8 +254,8 @@ async def upload_file(file: UploadFile = File(...)) -> dict:
     for piece in chunks:
         block_cids.append(cid(piece))
         await save_block(block_cids[-1], piece)
-    document = {"chunks": block_cids}
-    document_cid = manifest_cid(block_cids)
+    document = {"chunks": block_cids, "name": file.filename or "file"}
+    document_cid = manifest_cid(document)
     await save_manifest(document_cid, document)
     replicated = await push_everywhere(document_cid, document)
     return {"cid": document_cid, "size": sum(map(len, chunks)), "chunks": len(chunks), "replicated_to": replicated}
@@ -269,7 +277,11 @@ async def download_file(document_cid: str):
     except HTTPException:
         spool.close()
         raise
-    return StreamingResponse(iter_spool(spool), media_type="application/octet-stream")
+    return StreamingResponse(
+        iter_spool(spool),
+        media_type="application/octet-stream",
+        headers={"Content-Disposition": content_disposition(document.get("name", "file"))},
+    )
 
 
 def iter_spool(file, size: int = 65536):
@@ -307,7 +319,7 @@ async def put_block(block_cid: str, request: Request) -> None:
 @app.put("/manifests/{document_cid}", status_code=204)
 async def put_manifest(document_cid: str, request: Request) -> None:
     document = await request.json()
-    if manifest_cid(document.get("chunks", [])) != document_cid:
+    if manifest_cid(document) != document_cid:
         raise HTTPException(400, "CID не совпадает с манифестом")
     await save_manifest(document_cid, document)
 

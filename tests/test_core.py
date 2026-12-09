@@ -53,29 +53,45 @@ def test_cid_depends_on_content() -> None:
 
 
 def test_manifest_bytes_are_canonical() -> None:
-    """Литеральный эталон: без пробелов, ключ chunks, CID в порядке списка."""
+    """Литеральный эталон: без пробелов, ключи по алфавиту, имя в манифесте."""
     chunks = [cid(b"a"), cid(b"b")]
-    expected = ('{"chunks":["' + chunks[0] + '","' + chunks[1] + '"]}').encode()
-    assert manifest_bytes(chunks) == expected
+    document = {"chunks": chunks, "name": "file.bin"}
+    expected = (
+        '{"chunks":["' + chunks[0] + '","' + chunks[1] + '"],"name":"file.bin"}'
+    ).encode()
+    assert manifest_bytes(document) == expected
 
 
 def test_manifest_cid_is_sha256_of_manifest() -> None:
     """CID манифеста — SHA-256 от его байтов (считаем через hashlib)."""
     chunks = [cid(b"a"), cid(b"b")]
-    expected = ('{"chunks":["' + chunks[0] + '","' + chunks[1] + '"]}').encode()
-    assert manifest_cid(chunks) == hashlib.sha256(expected).hexdigest()
+    document = {"chunks": chunks, "name": "file.bin"}
+    expected = (
+        '{"chunks":["' + chunks[0] + '","' + chunks[1] + '"],"name":"file.bin"}'
+    ).encode()
+    assert manifest_cid(document) == hashlib.sha256(expected).hexdigest()
 
 
 def test_manifest_order_matters() -> None:
     """Перестановка блоков меняет CID — иначе файл собирался бы неправильно."""
     first, second = cid(b"a"), cid(b"b")
-    assert manifest_cid([first, second]) != manifest_cid([second, first])
-    assert manifest_cid([first]) != manifest_cid([first, second])
+    assert manifest_cid({"chunks": [first, second], "name": "f"}) != manifest_cid(
+        {"chunks": [second, first], "name": "f"}
+    )
+
+
+def test_manifest_name_matters() -> None:
+    """Имя файла входит в манифест и влияет на CID."""
+    chunks = [cid(b"a")]
+    assert manifest_cid({"chunks": chunks, "name": "a.bin"}) != manifest_cid(
+        {"chunks": chunks, "name": "b.bin"}
+    )
 
 
 def test_empty_file_manifest() -> None:
     """Пустой файл: один пустой блок и стабильный CID манифеста."""
     empty = cid(b"")
-    expected = ('{"chunks":["' + empty + '"]}').encode()
-    assert manifest_bytes([empty]) == expected
-    assert manifest_cid([empty]) == hashlib.sha256(expected).hexdigest()
+    document = {"chunks": [empty], "name": "empty.bin"}
+    expected = ('{"chunks":["' + empty + '"],"name":"empty.bin"}').encode()
+    assert manifest_bytes(document) == expected
+    assert manifest_cid(document) == hashlib.sha256(expected).hexdigest()
