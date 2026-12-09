@@ -131,6 +131,12 @@ docker compose logs -f ipfs-node-1
 
 Графический просмотр базы (pgAdmin) и работа с PostgreSQL — [docker/postgres/README.md](docker/postgres/README.md).
 
+## Документы
+
+* [Отчёт по курсовой работе](docs/reports/Отчёт_по_курсовой_работе_mini-IPFS.docx)
+* [Отчёт по тестированию](docs/reports/Отчёт_по_тестированию_mini-IPFS.docx)
+* [Карта проекта](docs/reports/Карта_проекта_mini-IPFS.docx)
+
 ## Структура
 
 ```
