@@ -1,4 +1,4 @@
-# Мини-IPFS
+﻿# Мини-IPFS
 
 Учебное IPFS-подобное хранилище: файл режется на блоки, блоки адресуются
 SHA-256 (CID), манифест хранит их порядок, а ноды реплицируют данные друг
@@ -134,7 +134,7 @@ ipfs_node/          узел: FastAPI, CID, чанки, манифест, Postgr
 uploader/           генератор PNG/WAV и клиент узла
 tests/              unit (test_core) и интеграция в Docker (test_docker_replication)
 docker/postgres/    создание БД ipfs_node1 и ipfs_node2
-scripts/            демонстрация репликации и настройка Windows
+scripts/            демонстрация и настройка Windows
 docs/               установка Docker
 ```
 
