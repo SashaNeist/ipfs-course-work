@@ -94,7 +94,7 @@ async def save_peer(url: str, node_id: str) -> bool:
 
 
 async def list_peers() -> list[dict]:
-    rows = await (await db()).fetch("SELECT url, node_id, online FROM peers ORDER BY url")
+    rows = await (await db()).fetch("SELECT url, node_id, online FROM peers ORDER BY online DESC, url")
     return [dict(row) for row in rows]
 
 
