@@ -204,15 +204,23 @@ async def announce(peer_url: str, request_backfill: bool = False) -> None:
         await remember(response.json().get("peers", []))
 
 
+async def has_manifests() -> bool:
+    """Есть ли у ноды хотя бы один манифест."""
+    return bool(await (await db()).fetchval("SELECT EXISTS(SELECT 1 FROM manifests)"))
+
+
 async def discovery() -> None:
-    """Представиться bootstrap-пирам и далее опрашивать сеть."""
+    """Представиться пирам и далее опрашивать сеть."""
     for url in BOOTSTRAP:
         await announce(url, request_backfill=True)
+    for peer in await list_peers():
+        await announce(peer["url"], request_backfill=True)
     while True:
         await asyncio.sleep(DISCOVERY_INTERVAL)
+        empty = not await has_manifests()
         # Повторная регистрация: bootstrap-пир мог подняться позже нас.
         for url in BOOTSTRAP:
-            await announce(url)
+            await announce(url, request_backfill=empty)
         for peer in await list_peers():
             response = await peer_call("GET", f"{peer['url']}/health")
             await (await db()).execute(
@@ -220,7 +228,7 @@ async def discovery() -> None:
                 peer["url"],
                 bool(response and response.status_code == 200),
             )
-            await announce(peer["url"])
+            await announce(peer["url"], request_backfill=empty)
 
 
 @asynccontextmanager

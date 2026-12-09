@@ -12,23 +12,23 @@ docker compose up --build -d
 docker compose ps
 ```
 
-| Сервис | Swagger |
-|---|---|
-| нода 1 | http://localhost:8001/docs |
-| нода 2 | http://localhost:8002/docs |
+| Сервис   | Swagger                    |
+| -------- | -------------------------- |
+| нода 1   | http://localhost:8001/docs |
+| нода 2   | http://localhost:8002/docs |
 | uploader | http://localhost:8080/docs |
 
 ## Ручки узла
 
-| Метод | Путь | Назначение |
-|---|---|---|
-| PUT | `/files` | загрузить файл, получить CID |
-| GET | `/files/{cid}` | скачать файл |
-| GET | `/manifests/{cid}` | манифест |
-| GET | `/blocks/{cid}` | блок |
-| PUT | `/blocks/{cid}`, `/manifests/{cid}` | приём данных от пира |
-| POST, GET | `/peers` | регистрация пира и реестр |
-| GET | `/health` | состояние узла |
+| Метод     | Путь                                | Назначение                   |
+| --------- | ----------------------------------- | ---------------------------- |
+| PUT       | `/files`                            | загрузить файл, получить CID |
+| GET       | `/files/{cid}`                      | скачать файл                 |
+| GET       | `/manifests/{cid}`                  | манифест                     |
+| GET       | `/blocks/{cid}`                     | блок                         |
+| PUT       | `/blocks/{cid}`, `/manifests/{cid}` | приём данных от пира         |
+| POST, GET | `/peers`                            | регистрация пира и реестр    |
+| GET       | `/health`                           | состояние узла               |
 
 ## Проверка вручную
 
@@ -72,14 +72,20 @@ py -3.12 -m venv .venv
 PostgreSQL, volume `pgdata`, у каждой ноды своя база (`ipfs_node1`, `ipfs_node2`).
 `docker compose down` данные сохраняет, `docker compose down -v` удаляет.
 
+# Узнать ip сети, для того чтобы открыть на другом устройстве
+
+Get-NetIPAddress -AddressFamily IPv4 |
+Where-Object { $_.IPAddress -notlike "127.\*" -and $_.IPAddress -notlike "169.254.\*" } |
+Select-Object IPAddress, InterfaceAlias
+
 ## Настройки
 
-| Переменная | По умолчанию | Смысл |
-|---|---|---|
-| `CHUNK_SIZE` | 262144 | размер чанка |
-| `BACKFILL_LIMIT` | 0 | сколько манифестов отдавать новому пиру (0 — все) |
-| `DISCOVERY_INTERVAL` | 10 | период опроса сети, с |
-| `PEER_TIMEOUT` | 5 | таймаут запроса к пиру, с |
+| Переменная           | По умолчанию | Смысл                                             |
+| -------------------- | ------------ | ------------------------------------------------- |
+| `CHUNK_SIZE`         | 262144       | размер чанка                                      |
+| `BACKFILL_LIMIT`     | 0            | сколько манифестов отдавать новому пиру (0 — все) |
+| `DISCOVERY_INTERVAL` | 10           | период опроса сети, с                             |
+| `PEER_TIMEOUT`       | 5            | таймаут запроса к пиру, с                         |
 
 ## Структура
 
