@@ -153,7 +153,19 @@ git push
 | нода unhealthy | `docker compose logs ipfs-node-1`, затем `docker compose restart ipfs-node-1` |
 | `Permission denied` для `.pytest_cache` | кэш pytest отключён в `pytest.ini`; папку можно удалить |
 
-## 11. Адреса
+## 11. Посмотреть базу наглядно (pgAdmin)
+
+```powershell
+docker compose --profile tools up -d pgadmin
+# http://localhost:5050 — admin@local / admin
+```
+
+В pgAdmin: Add New Server → Host `postgres`, Port `5432`, Maintenance DB `ipfs`,
+User `ipfs`, Password `ipfs`. Дальше Databases → ipfs_node1 → Schemas → public → Tables.
+
+Подробнее — [docker/postgres/README.md](../docker/postgres/README.md).
+
+## 12. Адреса
 
 | Сервис | URL |
 |---|---|

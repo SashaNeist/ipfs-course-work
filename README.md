@@ -129,6 +129,8 @@ docker compose down -v     # остановить и удалить данные
 docker compose logs -f ipfs-node-1
 ```
 
+Графический просмотр базы (pgAdmin) и работа с PostgreSQL — [docker/postgres/README.md](docker/postgres/README.md).
+
 ## Структура
 
 ```
