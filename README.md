@@ -15,7 +15,7 @@ SHA-256 (CID), манифест хранит их порядок, а ноды р
 ## Запуск
 
 ```bash
-git clone <адрес-репозитория> ipfs-course
+git clone https://github.com/SashaNeist/ipfs-course-work ipfs-course
 cd ipfs-course
 
 cp .env.example .env          # Windows: Copy-Item .env.example .env
