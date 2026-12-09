@@ -1,32 +1,9 @@
-﻿# Мини-IPFS: три узла + PostgreSQL + uploader.
-#
-# Запуск:            docker compose up --build -d
-# Логи:              docker compose logs -f ipfs-node-1
-# Остановка:         docker compose down          (данные сохраняются)
-# Полный сброс:      docker compose down -v       (удаляет volume с БД)
-
 name: mini-ipfs
 
-# Общие переменные всех узлов (можно переопределить в .env).
-x-node-environment: &node-environment
-  CHUNK_SIZE: ${CHUNK_SIZE:-262144}
-  MAX_UPLOAD_SIZE: ${MAX_UPLOAD_SIZE:-536870912}
-  PEER_TIMEOUT: ${PEER_TIMEOUT:-5}
-  DISCOVERY_INTERVAL: ${DISCOVERY_INTERVAL:-10}
-  STARTUP_SYNC_ATTEMPTS: ${STARTUP_SYNC_ATTEMPTS:-10}
-  STARTUP_SYNC_RETRY_DELAY: ${STARTUP_SYNC_RETRY_DELAY:-3}
-  PUSH_ON_UPLOAD: ${PUSH_ON_UPLOAD:-true}
-  BACKFILL_ON_DISCOVERY: ${BACKFILL_ON_DISCOVERY:-true}
-  LOG_LEVEL: ${LOG_LEVEL:-INFO}
-
-# Общая часть сервиса узла.
 x-node: &node
-  build:
-    context: ./ipfs_node
-  # Один образ на все ноды: собирается один раз, отличается только env.
+  build: ./ipfs_node
   image: mini-ipfs-node:local
   restart: unless-stopped
-  init: true
   depends_on:
     postgres:
       condition: service_healthy
@@ -34,104 +11,60 @@ x-node: &node
     - ipfs-net
 
 services:
-  # ------------------------------------------------------------------ БД
   postgres:
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-ipfs}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ipfs}
+      POSTGRES_USER: ipfs
+      POSTGRES_PASSWORD: ipfs
       POSTGRES_DB: ipfs
     volumes:
-      # Именованный volume: данные переживают перезапуск и `docker compose down`.
       - pgdata:/var/lib/postgresql/data
-      # Скрипт создаёт отдельную БД на каждый узел (изоляция хранилищ).
       - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d ipfs"]
+      test: ["CMD-SHELL", "pg_isready -U ipfs -d ipfs"]
       interval: 5s
       timeout: 5s
       retries: 10
     networks:
       - ipfs-net
-    # Для отладки с хоста можно раскомментировать:
-    # ports:
-    #   - "5433:5432"
 
-  # Необязательный веб-клиент для просмотра базы.
-  # Запуск: docker compose --profile tools up -d pgadmin
-  # Адрес:  http://localhost:5050  (admin@example.com / admin)
-  pgadmin:
-    image: dpage/pgadmin4:latest
-    profiles: ["tools"]
-    restart: unless-stopped
-    environment:
-      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_EMAIL:-admin@example.com}
-      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_PASSWORD:-admin}
-      PGADMIN_CONFIG_SERVER_MODE: "False"
-    ports:
-      - "${PGADMIN_PORT:-5050}:80"
-    volumes:
-      - pgadmin-data:/var/lib/pgadmin
-    depends_on:
-      postgres:
-        condition: service_healthy
-    networks:
-      - ipfs-net
-
-  # --------------------------------------------------------------- Узлы
   ipfs-node-1:
     <<: *node
     environment:
-      <<: *node-environment
       NODE_ID: node1
       ADVERTISE_URL: http://ipfs-node-1:8000
-      # Bootstrap-пиры: узел представится им при старте (обнаружение реплик).
       IPFS_PEER: http://ipfs-node-2:8000
-      DATABASE_URL: postgresql://${POSTGRES_USER:-ipfs}:${POSTGRES_PASSWORD:-ipfs}@postgres:5432/ipfs_node1
+      DATABASE_URL: postgresql://ipfs:ipfs@postgres:5432/ipfs_node1
     ports:
       - "${NODE1_PORT:-8001}:8000"
 
   ipfs-node-2:
     <<: *node
     environment:
-      <<: *node-environment
       NODE_ID: node2
       ADVERTISE_URL: http://ipfs-node-2:8000
       IPFS_PEER: http://ipfs-node-1:8000
-      DATABASE_URL: postgresql://${POSTGRES_USER:-ipfs}:${POSTGRES_PASSWORD:-ipfs}@postgres:5432/ipfs_node2
+      DATABASE_URL: postgresql://ipfs:ipfs@postgres:5432/ipfs_node2
     ports:
       - "${NODE2_PORT:-8002}:8000"
 
-  # ----------------------------------------------------------- Uploader
   uploader:
-    build:
-      context: ./uploader
+    build: ./uploader
     image: mini-ipfs-uploader:local
     restart: unless-stopped
-    init: true
     environment:
       NODE_URL: http://ipfs-node-1:8000
-      FALLBACK_NODE_URLS: http://ipfs-node-2:8000
-      OUTPUT_DIR: /data/generated
-      LOG_LEVEL: ${LOG_LEVEL:-INFO}
-    volumes:
-      - uploader-data:/data/generated
     ports:
-      - "${UPLOADER_PORT:-8080}:8080"
+      - "${UPLOADER_PORT:-8080}:8000"
     depends_on:
       ipfs-node-1:
         condition: service_healthy
-      ipfs-node-2:
-        condition: service_started
     networks:
       - ipfs-net
 
 networks:
   ipfs-net:
-    driver: bridge
 
 volumes:
   pgdata:
-  pgadmin-data:
-  uploader-data:
