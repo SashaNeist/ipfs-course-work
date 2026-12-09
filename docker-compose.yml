@@ -52,6 +52,19 @@ services:
     ports:
       - "${NODE2_PORT:-8002}:8000"
 
+  # Необязательная третья нода для демонстрации обнаружения реплик.
+  # Запуск: docker compose --profile extra up -d ipfs-node-3
+  ipfs-node-3:
+    <<: *node
+    profiles: ["extra"]
+    environment:
+      NODE_ID: node3
+      ADVERTISE_URL: http://ipfs-node-3:8000
+      IPFS_PEER: http://ipfs-node-1:8000,http://ipfs-node-2:8000
+      DATABASE_URL: postgresql://ipfs:ipfs@postgres:5432/ipfs_node3
+    ports:
+      - "${NODE3_PORT:-8003}:8000"
+
   uploader:
     build: ./uploader
     image: mini-ipfs-uploader:local

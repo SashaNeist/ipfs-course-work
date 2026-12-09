@@ -47,6 +47,17 @@ docker compose start ipfs-node-1
 
 Uploader генерирует PNG: `POST http://localhost:8080/upload`.
 
+## Третья нода
+
+```powershell
+# на новом volume база создаётся init-скриптом, на существующем — один раз вручную
+docker compose exec -T postgres psql -U ipfs -d postgres -c "CREATE DATABASE ipfs_node3;"
+docker compose --profile extra up -d ipfs-node-3
+```
+
+Нода доступна на http://localhost:8003, сама регистрируется у первых двух
+и получает backfill. Остановить: `docker compose --profile extra stop ipfs-node-3`.
+
 ## Тесты
 
 ```powershell

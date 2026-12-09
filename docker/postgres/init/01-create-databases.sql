@@ -4,3 +4,4 @@
 
 CREATE DATABASE ipfs_node1;
 CREATE DATABASE ipfs_node2;
+CREATE DATABASE ipfs_node3;
