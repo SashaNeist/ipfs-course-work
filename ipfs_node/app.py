@@ -37,37 +37,37 @@ tasks: set[asyncio.Task] = set()
 log = logging.getLogger("ipfs")
 
 
+# Считает SHA-256 содержимого; принимает bytes, возвращает hex-строку.
 def cid(data: bytes) -> str:
-    """CID блока или манифеста: SHA-256 в hex."""
     return hashlib.sha256(data).hexdigest()
 
 
+# Режет данные на чанки; принимает bytes и размер, возвращает список кусков.
 def split_chunks(data: bytes, size: int = CHUNK_SIZE) -> list[bytes]:
-    """Порезать файл на чанки; пустой файл даёт один пустой чанк."""
     if size <= 0:
         raise ValueError("размер чанка должен быть положительным")
     return [data[i : i + size] for i in range(0, len(data), size)] or [b""]
 
 
+# Сериализует манифест канонически; принимает dict, возвращает bytes.
 def manifest_bytes(document: dict) -> bytes:
-    """Канонический JSON манифеста (без пробелов, ключи отсортированы)."""
     return json.dumps(document, separators=(",", ":"), sort_keys=True).encode()
 
 
+# Считает CID манифеста; принимает dict, возвращает hex-строку.
 def manifest_cid(document: dict) -> str:
-    """CID манифеста — SHA-256 от его канонического JSON."""
     return cid(manifest_bytes(document))
 
 
+# Собирает заголовок с именем файла; принимает имя, возвращает строку.
 def content_disposition(name: str) -> str:
-    """Имя файла для скачивания, в том числе с кириллицей."""
     encoded = urllib.parse.quote(name)
     ascii_name = name.encode("ascii", "ignore").decode() or "file"
     return f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{encoded}"
 
 
+# Пишет блок в БД идемпотентно; принимает CID и bytes, ничего не возвращает.
 async def save_block(block_cid: str, data: bytes) -> None:
-    """Сохранить блок; повторная вставка не создаёт дубликат."""
     await pool.execute(
         "INSERT INTO blocks(cid, size, data) VALUES($1, $2, $3) ON CONFLICT DO NOTHING",
         block_cid,
@@ -76,13 +76,13 @@ async def save_block(block_cid: str, data: bytes) -> None:
     )
 
 
+# Читает блок из БД; принимает CID, возвращает bytes или None.
 async def load_block(block_cid: str) -> bytes | None:
-    """Прочитать блок по CID."""
     return await pool.fetchval("SELECT data FROM blocks WHERE cid = $1", block_cid)
 
 
+# Пишет манифест в БД идемпотентно; принимает CID и dict, ничего не возвращает.
 async def save_manifest(cid: str, document: dict) -> None:
-    """Сохранить манифест; повторная вставка не создаёт дубликат."""
     await pool.execute(
         "INSERT INTO manifests(cid, document) VALUES($1, $2::jsonb) ON CONFLICT DO NOTHING",
         cid,
@@ -90,14 +90,14 @@ async def save_manifest(cid: str, document: dict) -> None:
     )
 
 
+# Читает манифест из БД; принимает CID, возвращает dict или None.
 async def load_manifest(document_cid: str) -> dict | None:
-    """Прочитать манифест по CID."""
     raw = await pool.fetchval("SELECT document FROM manifests WHERE cid = $1", document_cid)
     return json.loads(raw) if raw else None
 
 
+# Сохраняет пира; принимает URL и node_id, возвращает True для нового.
 async def save_peer(url: str, node_id: str) -> bool:
-    """Сохранить пира; True, если он появился впервые."""
     row = await pool.fetchrow(
         "INSERT INTO peers(url, node_id, online) VALUES($1, $2, TRUE) "
         "ON CONFLICT(url) DO UPDATE SET online = TRUE RETURNING (xmax = 0) AS new",
@@ -107,22 +107,22 @@ async def save_peer(url: str, node_id: str) -> bool:
     return bool(row["new"])
 
 
+# Отдаёт реестр пиров; без аргументов, возвращает список dict.
 async def list_peers() -> list[dict]:
-    """Реестр пиров; живые идут первыми."""
     rows = await pool.fetch("SELECT url, node_id, online FROM peers ORDER BY online DESC, url")
     return [dict(row) for row in rows]
 
 
+# Делает HTTP-запрос к пиру; принимает метод, URL и тело, возвращает ответ или None.
 async def peer_call(method: str, url: str, data: bytes | None = None, json_body=None) -> httpx.Response | None:
-    """Запрос к пиру через общий клиент; None при сетевой ошибке."""
     try:
         return await client.request(method, url, content=data, json=json_body)
     except httpx.HTTPError:
         return None
 
 
+# Ищет блок локально и у пиров; принимает CID, возвращает bytes или None.
 async def fetch_block(block_cid: str) -> bytes | None:
-    """Блок локально или у пира; полученное сохраняется после проверки."""
     local = await load_block(block_cid)
     if local is not None:
         return local
@@ -134,8 +134,8 @@ async def fetch_block(block_cid: str) -> bytes | None:
     return None
 
 
+# Ищет манифест локально и у пиров; принимает CID, возвращает dict или None.
 async def fetch_manifest(document_cid: str) -> dict | None:
-    """Манифест локально или у пира."""
     local = await load_manifest(document_cid)
     if local is not None:
         return local
@@ -149,8 +149,8 @@ async def fetch_manifest(document_cid: str) -> dict | None:
     return None
 
 
+# Шлёт пиру блоки и манифест; принимает URL, CID и dict, возвращает успех.
 async def send_manifest(peer_url: str, doc_cid: str, doc: dict) -> bool:
-    """Отправить пиру блоки одного файла, затем манифест."""
     for block_cid in doc["chunks"]:
         data = await load_block(block_cid)
         if data is None:
@@ -162,8 +162,8 @@ async def send_manifest(peer_url: str, doc_cid: str, doc: dict) -> bool:
     return response is not None and response.status_code < 400
 
 
+# Отдаёт пиру все манифесты; принимает URL, ничего не возвращает.
 async def backfill_peer(peer_url: str) -> None:
-    """Отдать пиру все манифесты с учётом BACKFILL_LIMIT."""
     query = "SELECT cid, document FROM manifests ORDER BY cid"
     rows = await pool.fetch(query + " LIMIT $1", BACKFILL_LIMIT) if BACKFILL_LIMIT else await pool.fetch(query)
     for row in rows:
@@ -171,22 +171,22 @@ async def backfill_peer(peer_url: str) -> None:
         await send_manifest(peer_url, row["cid"], document)
 
 
+# Запускает фоновую задачу; принимает корутину, ничего не возвращает.
 def spawn(coro) -> None:
-    """Запустить фоновую задачу и перехватить её исключение."""
     task = asyncio.create_task(coro)
     tasks.add(task)
     task.add_done_callback(_task_done)
 
 
+# Убирает задачу из набора и логирует ошибку; принимает Task, ничего не возвращает.
 def _task_done(task: asyncio.Task) -> None:
-    """Убрать задачу из набора и залогировать падение."""
     tasks.discard(task)
     if not task.cancelled() and task.exception():
         log.warning("фоновая задача упала: %r", task.exception())
 
 
+# Сохраняет пиров из реестра; принимает список dict, ничего не возвращает.
 async def remember(registry: list[dict]) -> None:
-    """Сохранить полученных пиров; новым — backfill и приветствие."""
     for item in registry:
         url = str(item.get("url", "")).rstrip("/")
         if not url or url == ADVERTISE_URL:
@@ -196,8 +196,8 @@ async def remember(registry: list[dict]) -> None:
             spawn(announce(url))
 
 
+# Представляется пиру и читает его реестр; принимает URL и флаг, ничего не возвращает.
 async def announce(peer_url: str, request_backfill: bool = False) -> None:
-    """Представиться пиру и запомнить его реестр."""
     response = await peer_call(
         "POST",
         f"{peer_url}/peers",
@@ -207,13 +207,13 @@ async def announce(peer_url: str, request_backfill: bool = False) -> None:
         await remember(response.json().get("peers", []))
 
 
+# Проверяет наличие манифестов; без аргументов, возвращает bool.
 async def has_manifests() -> bool:
-    """Есть ли у ноды хотя бы один манифест."""
     return bool(await pool.fetchval("SELECT EXISTS(SELECT 1 FROM manifests)"))
 
 
+# Опрашивает пиров по кругу; без аргументов, ничего не возвращает.
 async def discovery() -> None:
-    """Представиться пирам и далее опрашивать сеть."""
     while True:
         needs = not await has_manifests()
         for url in BOOTSTRAP:
@@ -230,8 +230,8 @@ async def discovery() -> None:
 
 
 @asynccontextmanager
+# Управляет жизненным циклом; принимает FastAPI, отдаёт асинхронный контекст.
 async def lifespan(app: FastAPI):
-    """Открыть пул и клиента, запустить discovery; закрыть при остановке."""
     global pool, client
     pool = await asyncpg.create_pool(DATABASE_URL, min_size=1, max_size=4)
     client = httpx.AsyncClient(timeout=PEER_TIMEOUT)
@@ -251,16 +251,16 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="mini-IPFS node", lifespan=lifespan)
 
 
+# Достаёт манифест или бросает 404; принимает CID, возвращает dict.
 async def manifest_or_404(document_cid: str) -> dict:
-    """Манифест или 404."""
     document = await fetch_manifest(document_cid)
     if document is None:
         raise HTTPException(404, "манифест не найден")
     return document
 
 
+# Достаёт блок или бросает 404; принимает CID, возвращает bytes.
 async def block_or_404(block_cid: str) -> bytes:
-    """Блок или 404."""
     data = await fetch_block(block_cid)
     if data is None:
         raise HTTPException(404, "блок не найден")
@@ -268,15 +268,15 @@ async def block_or_404(block_cid: str) -> bytes:
 
 
 @app.get("/health")
+# Отдаёт статус узла; без аргументов, возвращает dict.
 async def health() -> dict:
-    """Статус узла и число живых пиров."""
     peers = await list_peers()
     return {"status": "ok", "node_id": NODE_ID, "peers_online": sum(p["online"] for p in peers)}
 
 
 @app.put("/files", status_code=201)
+# Принимает файл и реплицирует; принимает UploadFile, возвращает dict.
 async def upload_file(file: UploadFile = File(...)) -> dict:
-    """Загрузить файл: чанки, CID, манифест и рассылка пирам."""
     chunks = split_chunks(await file.read())
     block_cids = []
     for piece in chunks:
@@ -290,8 +290,8 @@ async def upload_file(file: UploadFile = File(...)) -> dict:
 
 
 @app.get("/files/{document_cid}")
+# Склеивает файл из блоков; принимает CID, возвращает Response.
 async def download_file(document_cid: str):
-    """Собрать файл из блоков и отдать одним ответом."""
     document = await manifest_or_404(document_cid)
     parts = []
     for block_cid in document["chunks"]:
@@ -307,20 +307,20 @@ async def download_file(document_cid: str):
 
 
 @app.get("/manifests/{document_cid}")
+# Отдаёт манифест; принимает CID, возвращает dict.
 async def get_manifest(document_cid: str) -> dict:
-    """Манифест по CID."""
     return await manifest_or_404(document_cid)
 
 
 @app.get("/blocks/{block_cid}")
+# Отдаёт блок; принимает CID, возвращает Response.
 async def get_block(block_cid: str):
-    """Блок по CID."""
     return Response(await block_or_404(block_cid), media_type="application/octet-stream")
 
 
 @app.put("/blocks/{block_cid}", status_code=204)
+# Принимает блок от пира; принимает CID и Request, ничего не возвращает.
 async def put_block(block_cid: str, request: Request) -> None:
-    """Принять блок от пира после проверки CID."""
     data = await request.body()
     if cid(data) != block_cid:
         raise HTTPException(400, "CID не совпадает с содержимым")
@@ -328,8 +328,8 @@ async def put_block(block_cid: str, request: Request) -> None:
 
 
 @app.put("/manifests/{document_cid}", status_code=204)
+# Принимает манифест от пира; принимает CID и Request, ничего не возвращает.
 async def put_manifest(document_cid: str, request: Request) -> None:
-    """Принять манифест от пира после проверки CID."""
     document = await request.json()
     if manifest_cid(document) != document_cid:
         raise HTTPException(400, "CID не совпадает с манифестом")
@@ -337,8 +337,8 @@ async def put_manifest(document_cid: str, request: Request) -> None:
 
 
 @app.post("/peers")
+# Принимает пира и отдаёт реестр; принимает Request, возвращает dict.
 async def register_peer(request: Request) -> dict:
-    """Принять пира, при необходимости догнать его и вернуть реестр."""
     payload = await request.json()
     url = str(payload.get("advertise_url", "")).rstrip("/")
     if url and url != ADVERTISE_URL:
@@ -351,6 +351,6 @@ async def register_peer(request: Request) -> dict:
 
 
 @app.get("/peers")
+# Отдаёт реестр; без аргументов, возвращает список dict.
 async def peers() -> list[dict]:
-    """Реестр пиров."""
     return await list_peers()
