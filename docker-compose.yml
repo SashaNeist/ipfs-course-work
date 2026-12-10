@@ -1,0 +1,85 @@
+name: mini-ipfs
+
+x-node: &node
+  build: ./ipfs_node
+  image: mini-ipfs-node:local
+  restart: unless-stopped
+  depends_on:
+    postgres:
+      condition: service_healthy
+  networks:
+    - ipfs-net
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ipfs
+      POSTGRES_PASSWORD: ipfs
+      POSTGRES_DB: ipfs
+    ports:
+      # Только локально: для pgAdmin/DBeaver на этом компьютере.
+      - '127.0.0.1:${PG_PORT:-5433}:5432'
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ipfs -d ipfs']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - ipfs-net
+
+  ipfs-node-1:
+    <<: *node
+    environment:
+      NODE_ID: node1
+      ADVERTISE_URL: http://ipfs-node-1:8000
+      IPFS_PEER: http://ipfs-node-2:8000
+      DATABASE_URL: postgresql://ipfs:ipfs@postgres:5432/ipfs_node1
+    ports:
+      - '${NODE1_PORT:-8001}:8000'
+
+  ipfs-node-2:
+    <<: *node
+    environment:
+      NODE_ID: node2
+      ADVERTISE_URL: http://ipfs-node-2:8000
+      IPFS_PEER: http://ipfs-node-1:8000
+      DATABASE_URL: postgresql://ipfs:ipfs@postgres:5432/ipfs_node2
+    ports:
+      - '${NODE2_PORT:-8002}:8000'
+
+  # Запуск: docker compose --profile extra up -d ipfs-node-3
+  ipfs-node-3:
+    <<: *node
+    profiles: ['extra']
+    environment:
+      NODE_ID: node3
+      ADVERTISE_URL: http://ipfs-node-3:8000
+      IPFS_PEER: http://ipfs-node-1:8000,http://ipfs-node-2:8000
+      DATABASE_URL: postgresql://ipfs:ipfs@postgres:5432/ipfs_node3
+    ports:
+      - '${NODE3_PORT:-8003}:8000'
+
+  uploader:
+    build: ./uploader
+    image: mini-ipfs-uploader:local
+    restart: unless-stopped
+    environment:
+      NODE_URL: http://ipfs-node-1:8000
+    ports:
+      - '${UPLOADER_PORT:-8080}:8000'
+    depends_on:
+      ipfs-node-1:
+        condition: service_healthy
+    networks:
+      - ipfs-net
+
+networks:
+  ipfs-net:
+
+volumes:
+  pgdata:

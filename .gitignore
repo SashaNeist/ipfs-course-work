@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.deps/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Окружение
+.env
+*.local
+
+# Данные и артефакты
+data/
+generated/
+test-report.txt
+*.db
+*.sqlite3
+
+# IDE
+.idea/
+.vscode/
+*.swp
+.DS_Store
+
+# черновики
+scripts/lol.py
+
+demo-output/
+
+docs/
