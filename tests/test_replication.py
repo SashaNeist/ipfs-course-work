@@ -63,7 +63,7 @@ def cluster():
 
 
 def test_upload_and_download_from_second_node(cluster: None) -> None:
-    data = os.urandom(200_000)
+    data = os.urandom(700_000)
     response = httpx.put(
         f"{BASE['node1']}/files",
         files={"file": ("file.bin", data, "application/octet-stream")},
