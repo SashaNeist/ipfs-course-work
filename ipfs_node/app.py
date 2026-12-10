@@ -1,4 +1,4 @@
-﻿"""Мини-IPFS: блоки, манифесты и репликация между узлами."""
+"""Мини-IPFS: блоки, манифесты и репликация между узлами."""
 
 from __future__ import annotations
 
@@ -9,12 +9,11 @@ import logging
 import os
 import urllib.parse
 from contextlib import asynccontextmanager, suppress
-from tempfile import SpooledTemporaryFile
 
 import asyncpg
 import httpx
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
-from fastapi.responses import Response, StreamingResponse
+from fastapi.responses import Response
 
 CHUNK_SIZE = int(os.getenv("CHUNK_SIZE", "262144"))
 NODE_ID = os.getenv("NODE_ID", "node")
@@ -150,32 +149,26 @@ async def fetch_manifest(document_cid: str) -> dict | None:
     return None
 
 
-async def sync_peer(peer_url: str, manifest_cid: str | None = None) -> bool:
-    """Отдать пиру один манифест или все: блоки, затем манифест."""
-    if manifest_cid:
-        document = await load_manifest(manifest_cid)
-        if document is None:
+async def send_manifest(peer_url: str, doc_cid: str, doc: dict) -> bool:
+    """Отправить пиру блоки одного файла, затем манифест."""
+    for block_cid in doc["chunks"]:
+        data = await load_block(block_cid)
+        if data is None:
             return False
-        items = [(manifest_cid, document)]
-    else:
-        query = "SELECT cid, document FROM manifests ORDER BY cid"
-        rows = await pool.fetch(query + " LIMIT $1", BACKFILL_LIMIT) if BACKFILL_LIMIT else await pool.fetch(query)
-        items = [
-            (row["cid"], json.loads(row["document"]) if isinstance(row["document"], str) else row["document"])
-            for row in rows
-        ]
-    for item_cid, document in items:
-        for block_cid in document["chunks"]:
-            data = await load_block(block_cid)
-            if data is None:
-                return False
-            response = await peer_call("PUT", f"{peer_url}/blocks/{block_cid}", data=data)
-            if response is None or response.status_code >= 400:
-                return False
-        response = await peer_call("PUT", f"{peer_url}/manifests/{item_cid}", json_body=document)
+        response = await peer_call("PUT", f"{peer_url}/blocks/{block_cid}", data=data)
         if response is None or response.status_code >= 400:
             return False
-    return True
+    response = await peer_call("PUT", f"{peer_url}/manifests/{doc_cid}", json_body=doc)
+    return response is not None and response.status_code < 400
+
+
+async def backfill_peer(peer_url: str) -> None:
+    """Отдать пиру все манифесты с учётом BACKFILL_LIMIT."""
+    query = "SELECT cid, document FROM manifests ORDER BY cid"
+    rows = await pool.fetch(query + " LIMIT $1", BACKFILL_LIMIT) if BACKFILL_LIMIT else await pool.fetch(query)
+    for row in rows:
+        document = json.loads(row["document"]) if isinstance(row["document"], str) else row["document"]
+        await send_manifest(peer_url, row["cid"], document)
 
 
 def spawn(coro) -> None:
@@ -199,7 +192,7 @@ async def remember(registry: list[dict]) -> None:
         if not url or url == ADVERTISE_URL:
             continue
         if await save_peer(url, str(item.get("node_id", "peer"))):
-            spawn(sync_peer(url))
+            spawn(backfill_peer(url))
             spawn(announce(url))
 
 
@@ -221,13 +214,7 @@ async def has_manifests() -> bool:
 
 async def discovery() -> None:
     """Представиться пирам и далее опрашивать сеть."""
-    needs = not await has_manifests()
-    for url in BOOTSTRAP:
-        await announce(url, request_backfill=needs)
-    for peer in await list_peers():
-        await announce(peer["url"], request_backfill=needs)
     while True:
-        await asyncio.sleep(DISCOVERY_INTERVAL)
         needs = not await has_manifests()
         for url in BOOTSTRAP:
             await announce(url, request_backfill=needs)
@@ -239,6 +226,7 @@ async def discovery() -> None:
                 bool(response and response.status_code == 200),
             )
             await announce(peer["url"], request_backfill=needs)
+        await asyncio.sleep(DISCOVERY_INTERVAL)
 
 
 @asynccontextmanager
@@ -297,39 +285,25 @@ async def upload_file(file: UploadFile = File(...)) -> dict:
     document = {"chunks": block_cids, "name": file.filename or "file"}
     document_cid = manifest_cid(document)
     await save_manifest(document_cid, document)
-    replicated = [peer["url"] for peer in await list_peers() if await sync_peer(peer["url"], document_cid)]
+    replicated = [peer["url"] for peer in await list_peers() if await send_manifest(peer["url"], document_cid, document)]
     return {"cid": document_cid, "size": sum(map(len, chunks)), "chunks": len(chunks), "replicated_to": replicated}
 
 
 @app.get("/files/{document_cid}")
 async def download_file(document_cid: str):
-    """Собрать файл из блоков и отдать потоком."""
+    """Собрать файл из блоков и отдать одним ответом."""
     document = await manifest_or_404(document_cid)
-    spool = SpooledTemporaryFile(max_size=1024 * 1024)
-    try:
-        for block_cid in document["chunks"]:
-            data = await fetch_block(block_cid)
-            if data is None:
-                raise HTTPException(502, f"блок {block_cid} недоступен")
-            spool.write(data)
-        spool.seek(0)
-    except HTTPException:
-        spool.close()
-        raise
-    return StreamingResponse(
-        iter_spool(spool),
+    parts = []
+    for block_cid in document["chunks"]:
+        data = await fetch_block(block_cid)
+        if data is None:
+            raise HTTPException(502, f"блок {block_cid} недоступен")
+        parts.append(data)
+    return Response(
+        b"".join(parts),
         media_type="application/octet-stream",
         headers={"Content-Disposition": content_disposition(document.get("name", "file"))},
     )
-
-
-def iter_spool(file, size: int = 65536):
-    """Читать временный файл кусками и закрыть его в конце."""
-    try:
-        while piece := file.read(size):
-            yield piece
-    finally:
-        file.close()
 
 
 @app.get("/manifests/{document_cid}")
@@ -370,7 +344,7 @@ async def register_peer(request: Request) -> dict:
     if url and url != ADVERTISE_URL:
         is_new = await save_peer(url, str(payload.get("node_id", "peer")))
         if is_new or payload.get("request_backfill"):
-            spawn(sync_peer(url))
+            spawn(backfill_peer(url))
     peers = await list_peers()
     peers.append({"url": ADVERTISE_URL, "node_id": NODE_ID, "online": True})
     return {"peers": peers}
